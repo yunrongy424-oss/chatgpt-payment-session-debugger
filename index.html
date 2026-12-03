@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ChatGPT 支付拒付诊断 & /api/auth/session 本地校验工具 (2026 开源)</title>
+  <meta name="description" content="免费开源的 2026 ChatGPT 结账 Stripe 拒付错误码速查与 /api/auth/session JSON 本地格式校验器：100% 浏览器本地检测，零上传，快速排查 Your card has been declined、3DS 验证失败、空对象 {} 与 2FA 安全加固。" />
+  <meta name="robots" content="index,follow" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "ChatGPT Payment Decline & Session JSON Debugger",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Web",
+    "inLanguage": "zh-CN",
+    "description": "Local client-side JSON validator for ChatGPT /api/auth/session payloads and interactive Stripe payment decline diagnostic reference.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --ink: #182226;
+      --sub: #526269;
+      --line: #e2dfd6;
+      --accent: #0f766e;
+      --accent-soft: #e6f6f4;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --err: #b91c1c;
+      --err-soft: #fee2e2;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.7;
+    }
+    .wrap { max-width: 1060px; margin: 0 auto; padding: 34px 20px 64px; }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 28px 32px;
+      box-shadow: 0 10px 28px rgba(24, 34, 38, 0.05);
+      margin-bottom: 24px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: 27px; line-height: 1.3; }
+    .lead { margin: 0; color: var(--sub); font-size: 15px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px 28px;
+      margin-bottom: 22px;
+      box-shadow: 0 6px 20px rgba(24, 34, 38, 0.04);
+    }
+    .panel h2 { margin: 0 0 6px; font-size: 20px; }
+    .panel .hint { margin: 0 0 16px; color: var(--sub); font-size: 14px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .btn {
+      border: 1px solid var(--line);
+      background: #f8f7f3;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover, .btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary:hover { background: #115e59; border-color: #115e59; }
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      padding: 14px;
+      border: 1.5px solid #cbd5d1;
+      border-radius: 12px;
+      font-family: Consolas, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: #fcfbf9;
+      resize: vertical;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14); }
+    .result-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      font-size: 14px;
+      background: #f9fafb;
+    }
+    .result-box.ok { background: var(--ok-soft); border-color: #86efac; color: #14532d; }
+    .result-box.warn { background: var(--warn-soft); border-color: #fcd34d; color: #78350f; }
+    .result-box.err { background: var(--err-soft); border-color: #fca5a5; color: #7f1d1d; }
+    .decline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .dcard {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+      background: #fcfbf9;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dcard .code { font-family: Consolas, Menlo, monospace; font-size: 12.5px; color: var(--err); font-weight: 700; }
+    .dcard h3 { margin: 0; font-size: 16px; line-height: 1.4; }
+    .dcard p { margin: 0; font-size: 13.5px; color: var(--sub); }
+    .dcard .fix { font-size: 13.5px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .dcard a, .link-grid a, footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .dcard a:hover, .link-grid a:hover, footer a:hover { text-decoration: underline; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: #f3f1eb; font-weight: 700; }
+    .link-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 10px 18px;
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+    }
+    .link-grid li { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+    footer {
+      margin-top: 28px;
+      text-align: center;
+      color: var(--sub);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <span class="pill">100% 本地浏览器运行 · 零数据上传 · MIT 开源</span>
+      <h1>ChatGPT 支付拒付错误码诊断 &amp; <code>/api/auth/session</code> 校验器</h1>
+      <p class="lead">专为解决 2026 年 ChatGPT Plus / Pro 结账 Stripe 拒付、美区半价风控、以及 <code>chatgpt.com/api/auth/session</code> 返回空对象 <code>{}</code> 或 Token 截断问题而设计的开源静态诊断工具。</p>
+    </header>
+
+    <section class="panel" id="session-validator">
+      <h2>1. <code>/api/auth/session</code> JSON 本地结构体检器</h2>
+      <p class="hint">所有检测均在你的浏览器内存中完成，绝不向任何服务器发送网络请求。可先点下方示例体验，或直接粘贴检测（仅检查结构与过期时间）。</p>
+      <div class="toolbar">
+        <button class="btn" type="button" onclick="loadSample('empty')">示例：返回空对象 {}</button>
+        <button class="btn" type="button" onclick="loadSample('truncated')">示例：复制不完整截断</button>
+        <button class="btn" type="button" onclick="loadSample('expired')">示例：会话已过期</button>
+        <button class="btn" type="button" onclick="loadSample('valid')">示例：结构完整可兑换</button>
+        <button class="btn btn-primary" type="button" onclick="validateSession()">立即本地校验</button>
+      </div>
+      <textarea id="sessionInput" placeholder='在此粘贴从 chatgpt.com/api/auth/session 复制的完整 JSON 文本（仅本地解析，不联网）...'></textarea>
+      <div id="sessionResult" class="result-box">等待输入：点击上方任意示例或粘贴 JSON 后点击「立即本地校验」。</div>
+    </section>
+
+    <section class="panel" id="stripe-decline">
+      <h2>2. ChatGPT 网页版 Stripe 付款拒付报错速查</h2>
+      <p class="hint">连续盲目重试会抬高 Stripe 账号风控分，建议先按准确报错文案定位根因再止损处理。</p>
+      <div class="toolbar" id="filterBar">
+        <button class="btn active" type="button" data-cat="all">全部 6 类拒付</button>
+        <button class="btn" type="button" data-cat="card">发卡行 / 卡段限制</button>
+        <button class="btn" type="button" data-cat="risk">风控 / 账单地址</button>
+        <button class="btn" type="button" data-cat="promo">半价 / 试用避坑</button>
+      </div>
+      <div class="decline-grid" id="declineGrid">
+        <article class="dcard" data-cat="risk">
+          <span class="code">Your card has been declined</span>
+          <h3>通用拒付（最常见风控拦截）</h3>
+          <p>Stripe 综合评估发卡国、当前网络出口与账单地址不一致，或该卡 BIN 段被批量标记。</p>
+          <div class="fix"><strong>止损建议：</strong>停止连续点击重试（超过 3 次易触发 24h 冻结），核对账单邮编或改用正规卡密自助兑换通道。</div>
+          <a href="https://aiytw.com/guide/chatgpt-plus-yinhangka-beiju-zenme-ban">查看 6 类银行卡被拒完整排查 →</a>
+        </article>
+        <article class="dcard" data-cat="card">
+          <span class="code">Your card does not support this type of purchase</span>
+          <h3>卡种不支持定期自动扣费（Subscription）</h3>
+          <p>国内普通银联单标借记卡或部分限制循环扣款（Recurring）的预付卡无法通过 OpenAI 订阅校验。</p>
+          <div class="fix"><strong>止损建议：</strong>必须使用支持外币循环扣款的卡，或选择无需绑卡的 CDK 自助直充方案。</div>
+          <a href="https://aiytw.com/guide/chatgpt-plus-guonei-kaitong">查看国内开通 ChatGPT Plus 完整方式 →</a>
+        </article>
+        <article class="dcard" data-cat="card">
+          <span class="code">We are unable to authenticate your payment method</span>
+          <h3>3DS 安全验证弹窗失败或超时</h3>
+          <p>发卡行要求 3D Secure 短信/App 确认，但浏览器插件拦截弹窗或网络超时导致验证中断。</p>
+          <div class="fix"><strong>止损建议：</strong>关闭广告拦截插件，用无痕窗口重试一次，并确保手机能正常接收发卡行验证短信。</div>
+          <a href="https://aiytw.com/guide/gpt-daichong-chongzhi-jiaocheng">查看免绑卡 30 秒 CDK 兑换教程 →</a>
+        </article>
+        <article class="dcard" data-cat="risk">
+          <span class="code">incorrect_zip / AVS mismatch</span>
+          <h3>账单地址邮编（AVS）校验不通过</h3>
+          <p>填写的美区免税州邮编与卡片实际登记的账单地址不匹配，Stripe 强校验直接拦截。</p>
+          <div class="fix"><strong>止损建议：</strong>填写与发卡行预留一致的真实账单邮编，切勿随手编造邮编反复提交。</div>
+          <a href="https://aiytw.com/guide/gpt-daichong-zenme-xuan">对比代充、成品号与自订差异 →</a>
+        </article>
+        <article class="dcard" data-cat="promo">
+          <span class="code">US Half-Price ($10) / Promo Ineligible</span>
+          <h3>美区半价 $10/月 优惠入口不显示或结算恢复原价</h3>
+          <p>美区半价属于账号定向灰度资格，且部分“日区 0 元试用”极易触发批量风控封号。</p>
+          <div class="fix"><strong>止损建议：</strong>区分实付半价账单与高风险 0 元购，避免在主力工作号上套用黑产试用脚本。</div>
+          <a href="https://aiytw.com/guide/chatgpt-plus-meiqu-banjia-10-meiyuan-gonglue">查看美区半价实测与日区 0 元避坑 →</a>
+        </article>
+        <article class="dcard" data-cat="promo">
+          <span class="code">Session {} / 2FA &amp; Account Hardening</span>
+          <h3>获取 Session JSON 为空或收到成品号后安全加固</h3>
+          <p>未完成登录、Cookie 被无痕模式隔离会导致 <code>/api/auth/session</code> 返回 <code>{}</code>；成品号拿到后应第一时间改密并换绑 2FA。</p>
+          <div class="fix"><strong>止损建议：</strong>先在同一浏览器标签页打开 <code>chatgpt.com</code> 确认左下角已登录，再刷新打开 Session 接口。</div>
+          <a href="https://aiytw.com/guide/chatgpt-session-token-huoqu-shibai">查看 Session JSON 返回空 {} 排查 →</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="tier-summary">
+      <h2>3. 2026 ChatGPT 订阅档位与各区权益速览</h2>
+      <table>
+        <thead>
+          <tr><th>方案 / 区域</th><th>官方月费基准</th><th>适用人群与核心差异</th><th>深度图文参考</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ChatGPT Go</strong></td>
+            <td>$8 / 月</td>
+            <td>轻量问答入门档（埃区支持），额度低于 Plus</td>
+            <td><a href="https://aiytw.com/guide/chatgpt-go-he-plus-you-shenme-qubie">Go 与 Plus 详细区别 →</a></td>
+          </tr>
+          <tr>
+            <td><strong>ChatGPT Plus（菲/埃/智利区）</strong></td>
+            <td>$20 / 月基准</td>
+            <td>同一套官方 Plus 订阅权益，仅结算币种与地区定价不同</td>
+            <td><a href="https://aiytw.com/guide/chatgpt-gequ-dingyue-yu-meiqu-quanyi">各区与美区权益对比 →</a></td>
+          </tr>
+          <tr>
+            <td><strong>ChatGPT Pro / 高配 Codex</strong></td>
+            <td>$100–$200 / 月</td>
+            <td>高频深度推理与 Codex 重度工程开发，缓解 429 限额</td>
+            <td><a href="https://aiytw.com/guide/chatgpt-plus-vs-pro">Plus 与 Pro 选型指南 →</a></td>
+          </tr>
+          <tr>
+            <td><strong>ChatGPT Plus 成品号</strong></td>
+            <td>实付半价 / 资格号</td>
+            <td>适合没有海外账号的新手，收到后需立即改密与配置 2FA</td>
+            <td><a href="https://aiytw.com/guide/chatgpt-plus-chengpin-hao-gaibang-2fa-jiaocheng">成品号登录与 2FA 教程 →</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel" id="docs-directory">
+      <h2>4. 关联排查手册与开源工具导航</h2>
+      <ul class="link-grid">
+        <li><a href="https://aiytw.com/guide">阿杨ai源头 · 2026 全站 30 篇 AI 排障与选型总目录</a></li>
+        <li><a href="https://aiytw.com/guide/gpt-daichong-zenme-panduan-kaopu">怎么判断一家 GPT 代充靠不靠谱？7 条核验清单</a></li>
+        <li><a href="https://aiytw.com/guide/chatgpt-feiqu-aiqu-daichong-quebie">ChatGPT 埃区代充和菲区代充有什么区别？</a></li>
+        <li><a href="https://aiytw.com/guide/chatgpt-plus-duoshao-qian">ChatGPT Plus 多少钱？各区代充与成品号价格参考</a></li>
+        <li><a href="https://aiytw.com/guide/chatgpt-plus-bei-feng-zenme-ban">ChatGPT Plus 账号被封了怎么办？先判断封禁类型</a></li>
+        <li><a href="https://aiytw.com/guide/codex-baocuo-403-denglu-shibai-jiejue">OpenAI Codex CLI 403 / 1455 / WSL2 排查手册</a></li>
+        <li><a href="https://aiytw.com/guide/google-antigravity-baocuo-kalu-429-jiejue">Google Antigravity（反重力）卡加载与 429 排错指南</a></li>
+        <li><a href="https://aiytw.com/guide/chatgpt-claude-gemini-yusanjia-zenme-xuan">2026 ChatGPT、Claude、Gemini 御三家对比指南</a></li>
+        <li><a href="https://aiytw.com/guide/gemini-xuesheng-renzheng-yu-pro-ultra-duibi">Gemini 学生认证与 Pro / Ultra 5x、20x 配额对比</a></li>
+        <li><a href="https://aiytw.com/guide/grok-sso-cookie-huoqu-jiaocheng">Grok 会员代充 sso Cookie 提取与排查步骤</a></li>
+        <li><a href="https://aiytw.com/guide/meiqu-apple-id-shiyong-yu-baocun">美区 Apple ID 防锁机与 App Store 独立登录规范</a></li>
+        <li><a href="https://aiytw.com/products/chatgpt-plus-cdk">ChatGPT 菲区 CDK 自助充值详情</a></li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>开源 MIT 协议 · 配套静态工具：
+        <a href="https://ai-error-code-lookup.pages.dev/">AI 编程报错码速查（Cloudflare Pages）</a> ·
+        <a href="https://ai-cli-troubleshooting-docs.readthedocs.io/zh-cn/latest/">AI CLI 排障文档（Read the Docs）</a> ·
+        <a href="https://yunrongy424-oss.github.io/chatgpt-plus-china-guide/">GitHub Pages 中文总索引</a> ·
+        <a href="https://aiytw.com/">aiytw.com 官网</a>
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    const SAMPLES = {
+      empty: '{}',
+      truncated: '{"user":{"id":"user-abc123","email":"dev@example.com"},"accessToken":"eyJhbGciOi...',
+      expired: JSON.stringify({
+        user: { id: "user-demo-01", email: "demo@example.com" },
+        expires: "2025-01-01T00:00:00.000Z",
+        accessToken: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.sample.signature"
+      }, null, 2),
+      valid: JSON.stringify({
+        user: { id: "user-demo-02", email: "demo@example.com" },
+        expires: "2027-06-01T00:00:00.000Z",
+        accessToken: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.samplepayload.samplesignature",
+        authProvider: "auth0"
+      }, null, 2)
+    };
+
+    function loadSample(key) {
+      document.getElementById('sessionInput').value = SAMPLES[key] || '';
+      validateSession();
+    }
+
+    function validateSession() {
+      const raw = (document.getElementById('sessionInput').value || '').trim();
+      const box = document.getElementById('sessionResult');
+      if (!raw) {
+        box.className = 'result-box warn';
+        box.innerHTML = '<strong>未检测到内容：</strong>请先粘贴完整的 <code>/api/auth/session</code> 返回文本，或点击上方示例测试。';
+        return;
+      }
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        box.className = 'result-box err';
+        box.innerHTML = '<strong>JSON 格式解析失败（常见原因是复制时漏掉了开头或结尾的大括号 <code>}</code>）：</strong>请回到 <code>chatgpt.com/api/auth/session</code> 页面按 <code>Ctrl+A</code> 全选再 <code>Ctrl+C</code> 完整复制。<br><a href="https://aiytw.com/guide/chatgpt-session-token-huoqu-shibai">查看完整复制与修复图文教程 →</a>';
+        return;
+      }
+      if (!data || typeof data !== 'object' || Object.keys(data).length === 0) {
+        box.className = 'result-box err';
+        box.innerHTML = '<strong>检测到空对象 <code>{}</code>（当前浏览器标签页未登录 ChatGPT）：</strong>请在同一浏览器打开 <code>chatgpt.com</code> 确认已登录目标账号，再刷新访问 <code>/api/auth/session</code>（勿使用无痕窗口跨会话打开）。<br><a href="https://aiytw.com/guide/chatgpt-session-token-huoqu-shibai">查看返回空 {} 逐项排查 →</a>';
+        return;
+      }
+      const email = data.user && data.user.email ? data.user.email : null;
+      const hasToken = typeof data.accessToken === 'string' && data.accessToken.length > 20;
+      const exp = data.expires ? new Date(data.expires) : null;
+      const isExpired = exp && !Number.isNaN(exp.getTime()) && exp.getTime() < Date.now();
+      if (!email || !hasToken) {
+        box.className = 'result-box warn';
+        box.innerHTML = '<strong>字段不完整：</strong>缺少 <code>user.email</code> 或有效的 <code>accessToken</code> 字段。请重新登录 ChatGPT 后刷新获取最新 Session JSON。';
+        return;
+      }
+      if (isExpired) {
+        box.className = 'result-box warn';
+        box.innerHTML = '<strong>会话已过期（expires = ' + exp.toISOString() + '）：</strong>目标邮箱为 <code>' + email + '</code>，但登录态已失效，请退出重新登录 ChatGPT 后再获取新的 Session JSON。';
+        return;
+      }
+      box.className = 'result-box ok';
+      box.innerHTML = '<strong>结构校验通过（本地检测无误）：</strong>已识别邮箱 <code>' + email + '</code>、包含有效 <code>accessToken</code>' + (exp ? '，过期时间 <code>' + exp.toISOString() + '</code>' : '') + '。可直接用于自助兑换校验。<br><a href="https://aiytw.com/guide/gpt-daichong-chongzhi-jiaocheng">查看下一步 CDK 兑换流程 →</a>';
+    }
+
+    document.getElementById('filterBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-cat]');
+      if (!btn) return;
+      document.querySelectorAll('#filterBar .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const cat = btn.dataset.cat;
+      document.querySelectorAll('#declineGrid .dcard').forEach(card => {
+        card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>
